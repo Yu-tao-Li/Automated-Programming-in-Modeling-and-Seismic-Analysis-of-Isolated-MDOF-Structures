@@ -1,0 +1,64 @@
+1. **Input Parameters:**
+   - **Previous step restoring force vector** $\mathbf{lastRs}$: An $n \times 1$ vector representing the restoring forces of each story in the previous step.
+   - **Previous step displacement vector** $\mathbf{lastDisp}$: An $n \times 1$ vector representing the displacements of each story in the previous step.
+   - **Current step displacement vector** $\mathbf{disp}$: An $n \times 1$ vector representing the displacements of each story in the current step.
+   - **Bilinear model parameters** $\mathbf{fy}$, $\mathbf{k0}$, and $\mathbf{b}$: Vectors representing yield strength, initial stiffness, and strain hardening ratio, respectively.
+
+2. **Calculation Process:**
+
+   - **Calculate Shear Distribution for the Previous Step:**
+     - For each story $i$:
+     $$
+     \mathbf{lastShear}(i) = \sum_{j=i}^{n} \mathbf{lastRs}(j)
+     $$
+
+   - **Calculate Relative Displacements:**
+     - For the first story:
+     $$
+     \mathbf{lastRelativeDisp}(1) = \mathbf{lastDisp}(1)
+     $$
+     $$
+     \mathbf{relativeDisp}(1) = \mathbf{disp}(1)
+     $$
+     - For story $i > 1$:
+     $$
+     \mathbf{lastRelativeDisp}(i) = \mathbf{lastDisp}(i) - \mathbf{lastDisp}(i-1)
+     $$
+     $$
+     \mathbf{relativeDisp}(i) = \mathbf{disp}(i) - \mathbf{disp}(i-1)
+     $$
+
+   - **Calculate Tangent Stiffness:**
+     - For each story $i$:     
+         a. Calculate the force intercept and tangent stiffness for the hardening part:
+         $$
+         \mathbf{fy\_minus\_b} = \mathbf{fy}(i) \times (1 - \mathbf{b}(i))
+         $$
+         $$
+         k_{\text{sh}} = \mathbf{b}(i) \times \mathbf{k0}(i)
+         $$
+         b. Calculate the relative displacement increment:
+         $$
+         \Delta \mathbf{Disp}(i) = \mathbf{relativeDisp}(i) - \mathbf{lastRelativeDisp}(i)
+         $$
+         c. Calculate the internal force:
+         $$
+         c = \mathbf{lastShear}(i) + \mathbf{k0}(i) \times \Delta \mathbf{Disp}(i)
+         $$
+         $$
+         \mathbf{shear}(i) = \max(k_{\text{sh}} \times \mathbf{relativeDisp}(i) - \mathbf{fy\_minus\_b}, \min(k_{\text{sh}} \times \mathbf{relativeDisp}(i) + \mathbf{fy\_minus\_b}, c))
+         $$
+         d. Determine the stiffness:
+         $$
+         \text{ if } |\mathbf{shear}(i) - c| < 1e-3  \text{ then } \mathbf{stiffness}(i) = \mathbf{k0}(i)  \text{ else } k_{\text{sh}}
+         $$
+
+   - **Calculate Restoring Force :**
+     - For the last story:
+       $$
+       \mathbf{Rs}(n) = \mathbf{shear}(n)
+       $$
+     - For story $i < n$:
+       $$
+       \mathbf{Rs}(i) = \mathbf{shear}(i) - \mathbf{shear}(i+1)
+       $$

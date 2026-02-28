@@ -1,0 +1,90 @@
+% Define the parameters
+mass = 1000; % kg
+stiffness = 500 * 1e3; % N/m
+damping_ratio = 0.05;
+dt = 0.02; % time interval in seconds
+g = 9.81; % gravity in m/s^2
+PGA = 0.40 * g; % Peak Ground Acceleration in m/s^2
+
+% Read the seismic wave data
+acceleration_data = load('GM1.txt');
+time = (0:length(acceleration_data)-1)' * dt;
+
+% Normalize the acceleration data to the specified PGA
+acceleration_data = acceleration_data / max(abs(acceleration_data)) * PGA;
+
+% Define the number of stories
+n_stories = 3;
+
+% Mass and stiffness matrices
+M = mass * eye(n_stories);
+K = stiffness * (diag(2*ones(n_stories,1)) - diag(ones(n_stories-1,1),1) - diag(ones(n_stories-1,1),-1));
+
+% Rayleigh damping coefficients
+omega1 = sqrt(K(1,1)/M(1,1));
+omega2 = sqrt(K(n_stories,n_stories)/M(n_stories,n_stories));
+alpha = 2 * damping_ratio * omega1 * omega2 / (omega1 + omega2);
+beta = 2 * damping_ratio / (omega1 + omega2);
+
+% Damping matrix
+C = alpha * M + beta * K;
+
+% Newmark-beta method parameters
+beta_n = 1/4;
+gamma = 1/2;
+
+% Initial conditions
+u = zeros(n_stories, 1);
+u_dot = zeros(n_stories, 1);
+u_dot_dot = zeros(n_stories, 1);
+u_dot_dot_p = zeros(n_stories, 1);
+
+% Initialize arrays to store results
+displacement = zeros(length(time), 1);
+acceleration = zeros(length(time), 1);
+
+% Effective stiffness matrix
+K_eff = K + gamma / (beta_n * dt) * C + 1 / (beta_n * dt^2) * M;
+
+% Time-stepping loop
+for i = 1:length(time)
+    % Calculate effective force vector
+    F_eff = -M * acceleration_data(i) + M * (1 / (beta_n * dt^2) * u + 1 / (beta_n * dt) * u_dot + (1 / (2 * beta_n) - 1) * u_dot_dot) + C * (gamma / (beta_n * dt) * u + (gamma / beta_n - 1) * u_dot + dt * (gamma / (2 * beta_n) - 1) * u_dot_dot);
+    
+    % Solve for displacement
+    u_new = K_eff \ F_eff;
+    
+    % Calculate new acceleration and velocity
+    u_dot_dot_new = 1 / (beta_n * dt^2) * (u_new - u) - 1 / (beta_n * dt) * u_dot - (1 / (2 * beta_n) - 1) * u_dot_dot;
+    u_dot_new = u_dot + dt * ((1 - gamma) * u_dot_dot + gamma * u_dot_dot_new);
+    
+    % Update displacements, velocities, and accelerations
+    u = u_new;
+    u_dot = u_dot_new;
+    u_dot_dot = u_dot_dot_new;
+    
+    % Store top story displacement and acceleration
+    displacement(i) = u(end);
+    acceleration(i) = u_dot_dot(end);
+end
+
+% Save results to files
+topFloDis = [time, displacement];
+topFloAcc = [time, acceleration];
+save('topStoDis.txt', 'topFloDis', '-ascii');
+save('topStoAcc.txt', 'topFloAcc', '-ascii');
+
+% Plot results
+figure;
+subplot(2, 1, 1);
+plot(time, displacement);
+title('Top Story Displacement Time History');
+xlabel('Time (s)');
+ylabel('Displacement (m)');
+
+subplot(2, 1, 2);
+plot(time, acceleration);
+title('Top Story Acceleration Time History');
+xlabel('Time (s)');
+ylabel('Acceleration (m/s^2)');
+
